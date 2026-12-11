@@ -27,6 +27,7 @@ release/     exact frozen research release (training, criterion, readout)
 reference/   pinned trainer/loader required by the release
 configs/     experiment configuration schema (main recipe HSV)
 docs/        data contract and portability notes
+illumination_levels/  illumination level of every DroneVehicle image pair, per split
 ```
 
 `release/` contains the code that produced the paper's main table: `pvc_criterion.py` (views, dense score
@@ -56,10 +57,12 @@ pip install -r requirements.txt
 
 The main experiments use the night-time split of DroneVehicle with union ground truth: all RGB boxes are
 kept, and an infrared box is appended only if its IoU with every RGB box is below 0.5. The paper's
-development population is 862 validation images with 15,480 union boxes in five classes. LLVIP is used as
+development population is 862 validation images with 15,480 union boxes in five classes. The illumination level
+(night / dark night) of every DroneVehicle image pair is in `illumination_levels/`. LLVIP is used as
 a second dataset on its official split (12,025 training pairs; 3,463 test images).
 
-The repository does **not** ship images, labels, weights, or the internal data-contract receipts. See
+The repository does **not** ship images, detection labels, weights, or the internal data-contract receipts;
+`illumination_levels/` is the one exception. See
 `docs/data.md` for the expected layout and `docs/portability.md` for what must be generated before a run.
 
 ## Training
