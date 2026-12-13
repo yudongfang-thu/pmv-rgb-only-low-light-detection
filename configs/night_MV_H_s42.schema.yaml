@@ -1,7 +1,10 @@
-# Experiment configuration schema (PMV, main recipe HSV).
-# This is a schema example, not a runnable config: the frozen_inputs/contract paths and
-# their SHA256 values must be produced for your own copy of the data (see docs/data.md
-# and docs/portability.md). The exact paper run used the frozen campaign artifacts.
+# Experiment configuration schema (PMV, main recipe HSV: HSV on, Mosaic off, 200 epochs).
+# This is a training schema example, not a turnkey runnable config: local data paths and
+# SHA256 receipts must be populated for your copy of DroneVehicle (see docs/data.md and
+# docs/portability.md). Training binds the 11,200-image training and 862-image development
+# validation nighttime subsets (fixed epoch-200 FP32 EMA, no checkpoint selection). All
+# DroneVehicle results reported in the paper are evaluated on the 5,970-image nighttime
+# subset of the official test split using scripts/eval_test_night.py.
 ultralytics_version: 8.4.115
 torch_version: 2.10.0+cu128
 imgsz: 640

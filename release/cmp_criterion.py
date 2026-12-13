@@ -28,7 +28,12 @@ from pvc_criterion import (GEO_DFL_SCALE, _dot, bn_state_digest, classification_
                            engineering_subbatch, loss_item_values, parameter_gradients, raw_prediction)
 
 CMP_ARMS = {'CMP_KD': dict(kd='logit'), 'CMP_CWD': dict(kd='cwd'), 'CMP_LD': dict(kd='ld')}
-TEACHER = '/mnt/dataY/ydf/rgbt90/active/drone_union_3arm_20261010/runs/night_FUSIONNU_s42_r3/weights/last.pt'
+TEACHER = '/mnt/dataset/yudongfang/projects/RGBT_campaign/artifacts/xmodal94_20261013/assets/fusionnu_s42_r3/weights/last.pt'
+# xm_hsv2_cmp94_r2: byte-identical 94 copy of the registered endpoint; its run receipt still names the origin
+TEACHER_ORIGIN = '/mnt/dataY/ydf/rgbt90/active/drone_union_3arm_20261010/runs/night_FUSIONNU_s42_r3/weights/last.pt'
+# the same population on both hosts, written with different roots (see xm_hsv2_cmp94_r2_patch.py)
+TEACHER_POPULATION_SHA256 = '58d8e61651043726c4ab373536e7d09e3fdd3d5881392ac4143f665391cb279d'
+STUDENT_POPULATION_SHA256 = 'f9727fa93de701c63ca6eef7a913abc92453edac90f31eccb23c3f145ccb6eb1'
 TEACHER_SHA256 = '0573633535dc75af61d1a327614baf70070f3cb2c821bbb043bed3ed3205d313'
 CWD_TEMPERATURE = 1.0
 LD_TEMPERATURE = 10.0
@@ -36,7 +41,7 @@ KD_WEIGHTS = dict(CMP_KD=0.5, CMP_CWD=1.0, CMP_LD=1.0)
 FLOAT64_IMAGES = 4
 
 CMP_CONTRACT = dict(
-    version='xm_cmp_r2',
+    version='xm_cmp_r2_cmp94r2',
     teacher='frozen Fusion11n night_FUSIONNU_s42_r3 E200 FP32 EMA (MODEL_POLICY drone_fusionnu_s42_union_e200_90)',
     teacher_input='(img + strong_img) * 0.5, same replayed geometry, HSV draw and paired mosaic',
     teacher_mode='eval, no_grad, requires_grad False, outside student / EMA / optimizer, BN statistics frozen',
@@ -88,15 +93,51 @@ def box_branch_parameter_ids(model):
     return {id(p) for p in model.box.parameters()} if hasattr(model, 'box') else set()
 
 
+def frozen_model_relocated(weight, cfg, names):
+    """scene_runtime.frozen_model for the byte-identical 94 copy of the registered endpoint (xm_hsv2_cmp94_r2).
+
+    Same checks (complete E200, night s42 FUSIONN/FUSIONNU, population, original config hash, EMA-only FP32, class
+    order); the checkpoint binding requires the copied run receipt to name TEACHER_ORIGIN and the copy to carry the
+    registered SHA (assets/fusionnu_s42_r3/PROVENANCE.json); the population binding requires the teacher's 90 and the
+    student's 94 population files (the same population, different host roots)."""
+    from pathlib import Path
+    from common import read, sha, scientific_hash
+    path = Path(weight)
+    run = path.parent.parent
+    receipt, original = read(run / 'completion_receipt.json'), read(run / 'protocol_config.json')
+    if (receipt['status'], receipt['last_epoch']) != ('training_completed', 200):
+        raise ValueError('Frozen source has no complete E200 endpoint')
+    if (original['subset'], original['seed']) != ('night', 42) or original['method_variant'] not in ('FUSIONN', 'FUSIONNU'):
+        raise ValueError('Frozen source scene/role/seed differs: %s' % original['method_variant'])
+    if original['population_sha256'] != TEACHER_POPULATION_SHA256 or cfg['population_sha256'] != STUDENT_POPULATION_SHA256:
+        raise ValueError('Frozen source population differs')
+    if receipt['scientific_config_sha256'] != scientific_hash(original):
+        raise ValueError('Frozen source original config receipt differs')
+    digest = sha(path)
+    if receipt['checkpoint'] != TEACHER_ORIGIN or digest != TEACHER_SHA256 or digest != cfg['teacher_sha256'][str(path)]:
+        raise ValueError('Frozen source checkpoint binding differs')
+    payload = torch.load(path, map_location='cpu', weights_only=False)
+    model = payload.get('ema')
+    if not isinstance(model, torch.nn.Module) or payload.get('model') is not None:
+        raise TypeError('Require final EMA-only checkpoint')
+    if model.names != names:
+        raise ValueError('Frozen source class order differs')
+    if any(p.dtype != torch.float32 for p in model.parameters() if p.is_floating_point()):
+        raise TypeError('Frozen source endpoint parameters are not FP32')
+    model = model.float().eval().requires_grad_(False)
+    for part in model.modules():
+        part._forward_hooks.clear(); part._forward_pre_hooks.clear(); part._backward_hooks.clear()
+    return model
+
+
 def load_teacher(cfg, trainer):
-    """The registered frozen Fusion11n endpoint through scene_runtime.frozen_model (E200, night s42, population, SHA)."""
-    from scene_runtime import frozen_model
+    """The registered frozen Fusion11n endpoint (94 copy) through frozen_model_relocated (E200, night s42, population, SHA)."""
     import checkpoint as full
     if cfg.get('fusion_target_teacher') != TEACHER or cfg.get('teacher_sha256') != {TEACHER: TEACHER_SHA256}:
         raise ValueError('Comparison arms bind exactly the registered Fusion11n teacher')
     rng = full.rng_state()
     try:
-        model = frozen_model(TEACHER, cfg, trainer.model.names, 'FUSIONNU').to(trainer.device)
+        model = frozen_model_relocated(TEACHER, cfg, trainer.model.names).to(trainer.device)
     finally:
         full.restore_rng(rng)
     return model

@@ -1,0 +1,15 @@
+You are labeling the illumination scenario of drone images from the DroneVehicle dataset.
+Look only at the valid 640 x 512 RGB image area (with the 100-pixel white borders removed) and judge solely from the ambient illumination.
+
+Assign exactly one of the four operational categories:
+- Day: natural daylight provides the main ambient illumination; overcast sky or shadows do not make an image Night.
+- Night: the scene is at night and roads, streetlights or buildings provide usable artificial lighting.
+- Dark night: the scene is at night and usable artificial lighting is lacking or very limited.
+- Unknown: twilight, camera exposure or time of day cannot be told apart, or the image is insufficient to decide.
+
+Rules:
+1. Use only the RGB image. Do not inspect thermal infrared images, ground-truth annotations, model predictions, annotation difficulty or any pixel-brightness threshold.
+2. Each image is classified in two independent passes; if the two passes disagree, re-examine the image at full resolution before assigning the final label.
+3. If the image still cannot be classified reliably, assign Unknown.
+
+Return the assigned label and a brief justification.
