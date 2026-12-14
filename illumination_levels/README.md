@@ -59,10 +59,10 @@ Return the assigned label and a brief justification.
 
 ## Nighttime Subsets and Pass Agreement
 
-All DroneVehicle models in the paper are trained and evaluated on the **nighttime subset** of each official split,
-defined as the `Night` and `Dark night` pairs (`Day` and `Unknown` excluded). Validation (`862` pairs) is used only for
-development; all reported DroneVehicle results are evaluated on all `5,970` test nighttime pairs, with `Night` versus
-`Dark night` used to stratify test evaluation.
+Select the `Night` and `Dark night` pairs within each official split, keeping the original split membership.
+Training uses 11,200 pairs. The 862 validation pairs are reserved for development. The main test population
+contains 5,970 pairs. The two illumination groups and the unanimous-night subset below are drawn from that
+population. Use the released CSVs to reproduce membership, since new model calls can yield different labels.
 
 | Official split | All pairs | Night | Dark night | Nighttime subset | Day | Unknown | 4-class disagreement | Nighttime-inclusion disagreement |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|

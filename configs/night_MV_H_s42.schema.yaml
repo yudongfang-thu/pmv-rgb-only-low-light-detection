@@ -1,10 +1,8 @@
 # Experiment configuration schema (PMV, main recipe HSV: HSV on, Mosaic off, 200 epochs).
-# This is a training schema example, not a turnkey runnable config: local data paths and
-# SHA256 receipts must be populated for your copy of DroneVehicle (see docs/data.md and
-# docs/portability.md). Training binds the 11,200-image training and 862-image development
-# validation nighttime subsets (fixed epoch-200 FP32 EMA, no checkpoint selection). All
-# DroneVehicle results reported in the paper are evaluated on the 5,970-image nighttime
-# subset of the official test split using scripts/eval_test_night.py.
+# Archived experiment schema. The original training workflow also requires unpublished
+# run records and development tools. Use scripts/train_night.py for public training.
+# The validation fields below refer to development only. RGB test AP is evaluated
+# separately with scripts/eval_test_night.py. See docs/portability.md.
 ultralytics_version: 8.4.115
 torch_version: 2.10.0+cu128
 imgsz: 640

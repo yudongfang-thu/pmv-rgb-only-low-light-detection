@@ -1,9 +1,8 @@
 # Data Contract and Splits
 
-The repository does not ship DroneVehicle or LLVIP images, detection labels, checkpoints, or internal campaign receipts.
-The one exception is `illumination_levels/`, which ships the exact per-image illumination levels (`test_levels.csv`,
-`trainval_levels.csv`) and classification prompt (`prompt.txt`) for DroneVehicle. The example configuration in
-`configs/night_MV_H_s42.schema.yaml` documents every field expected by `release/train.py`.
+The [illumination release](../illumination_levels/) contains the per-image levels and classification prompt.
+Obtain the datasets and initial model weights separately. The public scripts expect prepared images and YOLO
+detection labels. They select images from the released CSVs without running a vision-language model.
 
 ## DroneVehicle (Main Benchmark — Vehicle Detection)
 
@@ -26,27 +25,38 @@ The one exception is `illumination_levels/`, which ships the exact per-image ill
 - **Union ground truth:** Every RGB box is retained; an infrared box is added only if its IoU with **every** RGB box is
   below `0.5`, irrespective of class. Infrared box coordinates are used as-is.
 
-## Expected Local Layout for Training (`release/train.py`)
+## Preparing DroneVehicle for the public scripts
+
+Retain the original five-digit file stems, including leading zeros. Each split has its own numbering.
+Use one image per stem in each directory, with a `.jpg`, `.jpeg`, `.png` or `.bmp` extension. Provide the
+registered, border-cropped `640 x 512` images. Convert the union boxes to horizontal YOLO labels in this same
+coordinate frame. Each line is `class_id center_x center_y width height`, with coordinates normalized by the
+cropped image width and height. Class IDs 0 through 4 follow the order above.
 
 ```text
-data/
-  night_union/
-    rgb_union.data.yaml          # student (RGB) dataset
-    ir_union.data.yaml           # privileged (IR) dataset
-    rgb_train.txt, rgb_val.txt
-    ir_train.txt,  ir_val.txt
-  contract/
-    data_contract.json           # status + frozen inputs + manifests
-    population.json              # frozen Night / Dark-night scene population
-    rgb_to_infrared_train.json   # paired train mapping
-weights/
-  yolo11n.pt                     # COCO-pretrained initial weights
+data/DroneVehicle/
+  train/rgb/images/   train/rgb/labels/    # union labels, e.g. 00001.jpg and 00001.txt
+  train/ir/images/    train/ir/labels/     # same union labels, only needed for PMV
+  val/rgb/images/     val/rgb/labels/      # union labels
+  test/rgb/images/    test/rgb/labels/     # union labels, only needed for evaluation
 ```
 
-`release/train.py` binds the training/development contract files above by SHA256 (`frozen_inputs`,
-`data_contract_sha256`, `population_sha256`). For your own copy of the data, generate these receipts and fill the
-corresponding fields in `configs/night_MV_H_s42.schema.yaml`. For standalone evaluation on the official test nighttime
-subset without campaign receipts, use `scripts/eval_test_night.py`.
+The two training views share the same labels. On Linux or macOS, create the following link from the repository
+root if the infrared label directory does not already exist. Alternatively, copy the union labels.
+
+```bash
+ln -s ../rgb/labels data/DroneVehicle/train/ir/labels
+```
+
+The training script selects `Night` and `Dark night` using the pair `(split, stem)` from
+[`trainval_levels.csv`](../illumination_levels/trainval_levels.csv). It writes separate RGB train and validation
+manifests and, for PMV, a paired IR train manifest. Only training pairs enter gradient updates. The RGB baseline
+also uses union labels, so its preparation requires both sets of annotations even though it reads no IR images.
+
+The evaluator reads [`test_levels.csv`](../illumination_levels/test_levels.csv) separately.
+Use `--images-dir data/DroneVehicle/test/rgb/images` with a sibling `labels/` folder. Ultralytics reads those
+labels by stem. The three expected box counts are 115,321 overall, 87,713 for Night and 27,608 for Dark night.
+RGB annotations alone give only 96,070 boxes. These count checks cannot establish box-by-box equivalence.
 
 ## LLVIP (Second Benchmark — Pedestrian Detection)
 

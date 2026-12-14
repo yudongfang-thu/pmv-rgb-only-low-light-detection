@@ -32,7 +32,7 @@ statistics reflect the clean RGB distribution only.
 ```text
 release/               frozen training release (release_xm_hsv2_r1 + cmp94_r2 cmp_criterion.py)
 reference/             vendored trainer/loader required by release/
-scripts/               standalone official test-night evaluation script (eval_test_night.py)
+scripts/               public DroneVehicle training and RGB test evaluation
 configs/               main training configuration schema (HSV on, Mosaic off)
 docs/                  data contract, splits and portability notes
 illumination_levels/   per-image DroneVehicle illumination levels (all splits) and GLM-5.3-Flash prompt
@@ -47,7 +47,7 @@ illumination_levels/   per-image DroneVehicle illumination levels (all splits) a
 
 ## Environment
 
-Pinned environment used for the paper's experiments:
+The paper experiments used the following environment.
 
 - Python 3.10
 - PyTorch 2.10.0+cu128
@@ -55,8 +55,10 @@ Pinned environment used for the paper's experiments:
 - Single NVIDIA RTX 4090 (24 GiB; peak reserved memory: `5.2 GiB` RGB baseline, `12.2 GiB` PMV)
 
 ```bash
+# Run all commands from the repository root.
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+python -m pip install torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cu128
+python -m pip install -r requirements.txt
 ```
 
 ## Data and Illumination Levels
@@ -64,8 +66,9 @@ pip install -r requirements.txt
 - **DroneVehicle (vehicle detection, 5 classes, union ground truth):** The official training (`17,990`), validation
   (`1,469`), and test (`8,980`) splits are retained. Per-image illumination levels (`Day`, `Night`, `Dark night`,
   `Unknown`) were assigned in two independent passes by `GLM-5.3-Flash` with full-resolution re-examination of
-  disagreements; the exact classification prompt (`illumination_levels/prompt.txt`) and per-image CSVs for all splits
-  (`trainval_levels.csv`, `test_levels.csv`) are included in `illumination_levels/`.
+  disagreements. The [prompt](illumination_levels/prompt.txt) describes the labeling criteria. Use the released
+  [train/validation](illumination_levels/trainval_levels.csv) and [test](illumination_levels/test_levels.csv) CSVs
+  to recover the exact subsets. The illumination categories are project annotations.
   - **Training nighttime subset:** `11,200` pairs (`7,306` Night + `3,894` Dark night), `211,356` union boxes.
   - **Validation nighttime subset:** `862` pairs (`541` Night + `321` Dark night), `15,480` union boxes — used **only
     for development** (no validation results are reported in the paper).
@@ -77,40 +80,52 @@ pip install -r requirements.txt
 The repository does **not** ship dataset images, detection labels, checkpoints, or internal campaign receipts. See
 [`docs/data.md`](docs/data.md) and [`docs/portability.md`](docs/portability.md) for layout and contract details.
 
-## Training
+## DroneVehicle Training
+
+Prepare cropped images and union labels as described in [docs/data.md](docs/data.md). Place the COCO-pretrained
+YOLO11n checkpoint at `weights/yolo11n.pt` or pass `--weights`. Use a fresh output directory for each run.
 
 ```bash
-export PMV_CAMPAIGN="$(pwd)"          # outputs go under $PMV_CAMPAIGN/runs
-cd release
-python train.py --config ../configs/night_MV_H_s42.schema.yaml \
-                --output "$PMV_CAMPAIGN/runs/night_MV_H_s42" --mode train
+python scripts/train_night.py --method pmv --data-root data/DroneVehicle \
+  --seed 42 --device 0 --output runs/pmv_s42
+python scripts/train_night.py --method rgb --data-root data/DroneVehicle \
+  --seed 42 --device 0 --output runs/rgb_s42
 ```
 
-`configs/night_MV_H_s42.schema.yaml` is the configuration **schema** (main recipe: HSV on, Mosaic off, 200 epochs, fixed
-final-epoch FP32 EMA without checkpoint selection); local dataset paths and SHA256 digests must be populated for your
-copy of DroneVehicle.
+Both runs use the same 11,200 training images and union labels. Only PMV reads the paired infrared images.
+The loader checks the 862-image validation split separately. The script performs no checkpoint selection and
+never reads the test split. It writes the selected file lists, `data.yaml` and the final epoch-200 FP32 EMA
+checkpoint (`weights/last.pt`) under each output directory. Repeat with seeds `0` and `123` for the other runs.
 
-## Evaluation on the Official Test Nighttime Subset
+The public script uses the released recipe and loss code. The original `release/train.py` and the configuration
+schema document the internal experiment workflow and require additional files. See [portability notes](docs/portability.md).
 
-All DroneVehicle metrics reported in the paper use the fixed last-epoch (E200) FP32 EMA checkpoint evaluated on the RGB
-view of the `5,970`-image official test nighttime subset (`Night` + `Dark night`). Use the standalone evaluator:
+## DroneVehicle Test Evaluation
+
+Check the official test split and the project-assigned illumination counts with Python alone. This command
+fails on incomplete or duplicate IDs, invalid categories or incorrect subset counts.
 
 ```bash
-# 1. Verify illumination_levels/test_levels.csv counts (no dataset required)
 python scripts/eval_test_night.py --verify-csv-only
-
-# 2. Evaluate a trained checkpoint on all 5,970 nighttime test images, plus Night (4,901) and Dark night (1,069)
-python scripts/eval_test_night.py \
-  --checkpoint runs/night_MV_H_s42/weights/last.pt \
-  --data data/night_union/rgb_union.data.yaml \
-  --images-dir /path/to/dronevehicle/test/rgb/images \
-  --output runs/night_MV_H_s42/eval_test_night
 ```
 
-Pass `--unanimous-night-only` to also report metrics on the `4,997` test images unanimously classified as nighttime by
-both review passes and the final label. Note that `release/readout.py` is the archived frozen dev-validation readout
-script from `release_xm_hsv2_r1` (binding the `862`-image validation split and internal campaign harness modules); see
-[`docs/portability.md`](docs/portability.md).
+Evaluate one RGB-input checkpoint on all 5,970 nighttime images and separately on Night (4,901) and
+Dark night (1,069). The evaluator reads the class names from the run's YAML and selects test images by CSV ID.
+It checks the number of union boxes loaded for each of these three groups.
+
+```bash
+python scripts/eval_test_night.py \
+  --checkpoint runs/pmv_s42/weights/last.pt \
+  --data runs/pmv_s42/data.yaml \
+  --images-dir data/DroneVehicle/test/rgb/images \
+  --output runs/pmv_s42/eval_test_night
+```
+
+Add `--unanimous-night-only` to also evaluate the 4,997 images classified as nighttime in both passes and in
+the final labels. `test_night_metrics.json` contains overall and per-class AP in percent, image and box counts,
+and a flag (`e200_fp32_ema`) indicating whether the checkpoint records an epoch-200 FP32 EMA. Other checkpoints
+can be evaluated for diagnostics. Fused-input and infrared-input controls, multi-seed summaries and paired
+confidence intervals require separate evaluation or analysis.
 
 ## Main Results Summary (Official Test Splits, 3-Seed Mean)
 
@@ -123,12 +138,11 @@ script from `release_xm_hsv2_r1` (binding the `862`-image validation split and i
 ## Citation
 
 ```bibtex
-@inproceedings{yu2027pmv,
+@misc{yu2027pmv,
   title     = {Low-Light Vehicle Detection from {RGB} Images Only: A Privileged Multi-View Learning Approach},
   author    = {Yu, Dongfang and Guo, Peiyao and Mao, Yongqiang and Jiang, Zhizhuo and Wu, Shiwei and Suo, Yuxi and Liu, Yu and He, You},
-  booktitle = {Aerospace Frontiers Conference (AFC)},
   year      = {2027},
-  note      = {Manuscript}
+  note      = {Manuscript in preparation for AFC 2027}
 }
 ```
 
