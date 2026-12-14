@@ -3,7 +3,7 @@
 Official code and illumination-level release for:
 
 > **Low-Light Vehicle Detection from RGB Images Only: A Privileged Multi-View Learning Approach**  
-> Dongfang Yu, Peiyao Guo, Yongqiang Mao, Zhizhuo Jiang, Shiwei Wu, Yuxi Suo\*, Yu Liu  
+> Dongfang Yu, Peiyao Guo, Yongqiang Mao, Zhizhuo Jiang, Shiwei Wu, Yuxi Suo\*, Yu Liu, You He  
 > *Target venue: AFC 2027 (Springer LNCS proceedings).*
 
 Registered RGB--thermal-infrared pairs are used **only during training** to form privileged views over one shared-weight
@@ -125,7 +125,7 @@ script from `release_xm_hsv2_r1` (binding the `862`-image validation split and i
 ```bibtex
 @inproceedings{yu2027pmv,
   title     = {Low-Light Vehicle Detection from {RGB} Images Only: A Privileged Multi-View Learning Approach},
-  author    = {Yu, Dongfang and Guo, Peiyao and Mao, Yongqiang and Jiang, Zhizhuo and Wu, Shiwei and Suo, Yuxi and Liu, Yu},
+  author    = {Yu, Dongfang and Guo, Peiyao and Mao, Yongqiang and Jiang, Zhizhuo and Wu, Shiwei and Suo, Yuxi and Liu, Yu and He, You},
   booktitle = {Aerospace Frontiers Conference (AFC)},
   year      = {2027},
   note      = {Manuscript}
